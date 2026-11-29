@@ -1,0 +1,13 @@
+{
+  "id": "/",
+  "name": "Sugarless",
+  "short_name": "Sugarless",
+  "description": "和寵物一起，把手搖飲、超商飲料和甜點的糖慢慢減下來。",
+  "lang": "zh-Hant-TW",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1E1830",
+  "theme_color": "#1E1830",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

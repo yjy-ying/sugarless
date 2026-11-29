@@ -1,0 +1,15 @@
+# Render Blueprint: one web service + a persistent disk for the SQLite database.
+# A persistent disk needs a paid instance (Starter); on the free plan the data would be wiped on every restart.
+services:
+  - type: web
+    name: sugarless
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+    disk:
+      name: sugarless-data
+      mountPath: /data
+      sizeGB: 1

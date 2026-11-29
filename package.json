@@ -1,0 +1,18 @@
+{
+  "name": "sugarless",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sugarless：和寵物一起減糖的遊戲化 WebApp（手搖飲、超商飲料、甜點）",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs",
+    "demo": "node scripts/seed-demo.mjs && node src/server.mjs",
+    "demo:reset": "node scripts/seed-demo.mjs --reset && node src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "public": "node scripts/seed-demo.mjs && node scripts/start-fixed-url.mjs"
+  }
+}
