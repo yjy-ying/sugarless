@@ -242,7 +242,7 @@ const actions = {
     setTimeout(() => pet.classList.remove('squish'), 180);
     if (!S?.onboarded || route() === 'log' || ui.edit) return; // keep the logging tip in the bubble
     const lines = ['嘿嘿，好癢～', '今天也一起加油！', '最喜歡你了！', '要不要聽聽今天的建議？'];
-    ui.bubble = { text: lines[Math.floor(Math.random() * lines.length)], acts: '<button class="wb btn" data-act="advice">今日建議</button>' };
+    ui.bubble = { text: lines[Math.floor(Math.random() * lines.length)], acts: '<button class="wb btn" data-act="advice">今日建議</button><button class="gold btn" data-act="askopen">問我</button>' };
     if (route() === '' || desk()) { renderRoom(); setTimeout(() => hearts(stage.querySelector('.pet')), 10); }
   },
   startedit() { ui.menu = false; ui.edit = true; ui.dockHidden = false; if (location.hash && location.hash !== '#/') location.hash = '#/'; else render(); },
@@ -254,11 +254,30 @@ const actions = {
     ui.bubble = { text: '讓我想想…' }; renderRoom();
     try {
       const a = await api('/api/advice');
-      ui.bubble = { text: esc(a.text), src: '來源：' + a.sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.publisher)}</a>`).join('、') };
+      ui.bubble = { text: esc(a.text), src: srcLinks(a.sources) };
     } catch (e) { ui.bubble = { text: esc(e.message) }; }
     renderRoom();
   },
+  // 問糖丸: ask the pet a question; answers come from the knowledge list with sources.
+  askopen() {
+    const picks = [...ASK_IDEAS].sort(() => Math.random() - 0.5).slice(0, 3);
+    ui.bubble = { text: `想問我什麼？<form data-form="ask" class="askform"><input name="q" maxlength="60" placeholder="例如：零卡可樂可以喝嗎？" autocomplete="off" aria-label="問題" required><button class="gold btn">問</button></form>
+      <div class="askideas">${picks.map(q => `<button class="pb btn" data-act="askq" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>` };
+    renderRoom();
+    document.querySelector('.askform input')?.focus();
+  },
+  askq(el) { return askPet(el.dataset.q); },
 };
+const ASK_IDEAS = ['零卡可樂可以喝嗎？', '一天最多幾克糖？', '降甜度會不好喝嗎？', '換成喝水有用嗎？', '珍珠的糖有算嗎？', '要多久才會習慣？', '為什麼要記錄？'];
+export const srcLinks = sources => sources?.length ? '來源：' + sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.publisher)}</a>`).join('、') : '';
+async function askPet(q) {
+  ui.bubble = { text: `「${esc(q)}」<br>讓我查一下…` }; renderRoom();
+  try {
+    const a = await api('/api/ask', { question: q });
+    ui.bubble = { text: esc(a.text), src: srcLinks(a.sources), acts: '<button class="pb btn" data-act="askopen">再問一題</button>' };
+  } catch (e) { ui.bubble = { text: esc(e.message), acts: '<button class="pb btn" data-act="askopen">再問一題</button>' }; }
+  renderRoom();
+}
 shell.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]');
   if (el) {
@@ -274,6 +293,7 @@ shell.addEventListener('click', async e => {
   if (S?.onboarded && !ui.edit && e.target.closest('#room') && !e.target.closest('.dock, .bubble, .hud, a, button, .furn')) { ui.dockHidden = !ui.dockHidden; document.querySelector('.dock')?.classList.toggle('off', ui.dockHidden); }
 });
 shell.addEventListener('submit', async e => {
+  if (e.target.dataset.form === 'ask') { e.preventDefault(); const q = e.target.q.value.trim(); if (q) await askPet(q); return; }
   const fn = views.forms?.[e.target.dataset.form];
   if (fn) { e.preventDefault(); try { await fn(e.target); } catch (err) { const box = e.target.querySelector('.err'); if (box) box.textContent = err.message; else toast(esc(err.message)); } }
 });

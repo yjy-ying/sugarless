@@ -457,9 +457,25 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
     return {
       goal: p.goal, thisWeek: week(ws), lastWeek: week(addDays(ws, -7)),
       metDays: WEEKDAYS.filter((_, i) => addDays(ws, i) <= t && metGoal(totals, addDays(ws, i), p.goal)).length,
-      split: { drink: byKind('drink'), packaged: byKind('packaged'), dessert: byKind('dessert') },
+      split: { drink: byKind('drink'), packaged: byKind('packaged'), dessert: byKind('dessert'), other: byKind('other') },
       cups: cur.filter(l => l.own_cup).length,
       history: logsBetween(uid, addDays(t, -2), t).map(toLog).reverse(),
+    };
+  }
+  // Numbers for the weekly review on the report page (this week so far vs all of last week).
+  function reviewFacts(uid) {
+    const p = profileRow(uid), t = today(), ws = weekStart(t);
+    const logs = logsBetween(uid, addDays(ws, -7), t);
+    const totals = dayTotals(logs);
+    const cur = logs.filter(l => l.day >= ws), last = logs.filter(l => l.day < ws);
+    const sum = ls => Math.round(ls.reduce((s, l) => s + l.sugar, 0));
+    const days = [...new Set(cur.map(l => l.day))];
+    const count = new Map();
+    for (const l of cur.map(toLog)) count.set(l.label, (count.get(l.label) || 0) + 1);
+    return {
+      goal: p.goal, logged: days.length, metDays: days.filter(d => metGoal(totals, d, p.goal)).length,
+      thisTotal: sum(cur), lastTotal: last.length ? sum(last) : null, ownCups: cur.filter(l => l.own_cup).length,
+      top: [...count].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([label]) => label),
     };
   }
   function adviceFacts(uid) {
@@ -470,7 +486,7 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
 
   return {
     register, login, logout, cookie, currentUser, requireUser, state, onboard, addLog, deleteLog, snoozeTip, previewTip,
-    petPet, switchPet, unlockPet, buy, place, move, settings, race, friends, addFriend, removeFriend, report, adviceFacts,
+    petPet, switchPet, unlockPet, buy, place, move, settings, race, friends, addFriend, removeFriend, report, reviewFacts, adviceFacts,
     db, close: () => db.close(),
   };
 }

@@ -76,3 +76,12 @@ test('quick entry: any name plus grams, with tips from the name', () => {
   assert.equal(tipFor(e, { remaining: 50 }), null);
   assert.throws(() => normaliseEntry({ kind: 'drink', name: 'x', grams: 500 }));
 });
+
+test('quick entries keep their category; 其他 uses the note as its name', () => {
+  const other = normaliseEntry({ kind: 'other', name: '蜂蜜水', grams: 18 });
+  assert.equal(other.kind, 'other');
+  assert.equal(other.label, '蜂蜜水');
+  assert.equal(normaliseEntry({ kind: 'other', name: '', grams: 5 }).label, '其他');
+  assert.equal(normaliseEntry({ kind: 'dessert', name: '甜點', grams: 25, ownCup: true }).ownCup, false);
+  assert.equal(normaliseEntry({ kind: 'packaged', name: '包裝飲料', grams: 30 }).kind, 'packaged');
+});

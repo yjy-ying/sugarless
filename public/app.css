@@ -297,3 +297,18 @@ h1, h2, h3 { font-weight: 900; margin: 0; }
 /* the sugar line keeps one fixed height so the page does not jump while changing the amount */
 .sugar-line { flex-wrap: nowrap; min-height: 30px; white-space: nowrap; overflow: hidden; }
 .sugar-line .cubes { display: inline-flex; gap: 4px; }
+
+/* 問糖丸 + 本週回顧 */
+.askform { display: flex; gap: 8px; margin-top: 10px; }
+.askform input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 8px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #FFF; }
+.askform .btn { min-height: 42px; padding: 0 16px; font-size: 15px; }
+.askideas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.askideas .btn { min-height: 34px; font-size: 13px; padding: 0 10px; }
+.review .review-h { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.review .src { display: block; margin-top: 6px; font-size: 12px; }
+.review a { color: var(--blue); }
+
+/* log form: all category variants share one grid cell so its height never changes */
+.logvars { display: grid; }
+.logvar { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 12px; }
+.logvar:not(.on) { visibility: hidden; }

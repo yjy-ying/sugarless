@@ -213,6 +213,7 @@ export const KINDS = [
   { id: 'drink', name: '手搖飲' },
   { id: 'packaged', name: '包裝飲料' },
   { id: 'dessert', name: '甜點' },
+  { id: 'other', name: '其他' },
 ];
 export function normaliseEntry(e) {
   const portion = find(PORTIONS, e.portion || 'all') || PORTIONS[0];
@@ -222,7 +223,7 @@ export function normaliseEntry(e) {
     const kind = find(KINDS, e.kind) ? e.kind : 'drink';
     const g = labelGrams(e.grams);
     const name = String(e.name || '').trim().replace(/\s+/g, ' ').slice(0, 30) || find(KINDS, kind).name;
-    return { kind, name, label: name, detail: { quick: true }, sugar: g, ownCup: kind !== 'dessert' && ownCup, price: 0 };
+    return { kind, name, label: name, detail: { quick: true }, sugar: g, ownCup: (kind === 'drink' || kind === 'packaged') && ownCup, price: 0 };
   }
   if (e.kind === 'drink') {
     const toppings = [...new Set(Array.isArray(e.toppings) ? e.toppings : [])].slice(0, 4);

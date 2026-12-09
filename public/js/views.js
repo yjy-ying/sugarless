@@ -1,4 +1,4 @@
-import { renderRoom, desk, S, ui, api, esc, render, refresh, setState, toast, topbar, coinChip, menuBtn, bubbleHTML, petButton, hearts, sprite, petSprite, carSprite, GHOST_CAR, C } from './app.js';
+import { renderRoom, desk, S, ui, api, esc, render, refresh, setState, toast, topbar, coinChip, menuBtn, bubbleHTML, srcLinks, petButton, hearts, sprite, petSprite, carSprite, GHOST_CAR, C } from './app.js';
 
 const cubesOf = g => Math.round(g / 4); // one sugar cube ≈ 4 g
 const chip = (label, pressed, attrs) => `<button type="button" class="chip" aria-pressed="${Boolean(pressed)}" ${attrs}>${label}</button>`;
@@ -66,40 +66,66 @@ function onboarding(r) {
   </div></div>`;
 }
 
-// ================= log: a name + sugar, either as grams or as a sweetness level =================
+// ================= log: a category + sugar, either as grams or (手搖飲 only) a sweetness level =================
 function freshLog() {
-  return { name: '', mode: 'sweet', sweet: 'half', grams: '', ownCup: false, day: S.today, tip: null, skip: new Set(), reqId: 0, note: null };
+  return { kind: 'drink', mode: 'sweet', sweet: 'half', grams: '', ownCup: false, day: S.today, tip: null, skip: new Set(), reqId: 0, note: null };
 }
 const sweetOf = L => C.SWEET_LEVELS.find(z => z.id === L.sweet);
 function entryOf(L) {
-  if (L.mode === 'sweet') {
-    const sw = sweetOf(L), name = L.name.trim();
-    return { kind: 'drink', name: name ? (name.includes(sw.name) ? name : `${name} ${sw.name}`) : `手搖飲 ${sw.name}`, grams: sw.g, ownCup: L.ownCup };
-  }
-  return { kind: 'drink', name: L.name, grams: L.grams, ownCup: L.ownCup };
+  const kind = C.KINDS.find(k => k.id === L.kind) || C.KINDS[0];
+  if (kind.id === 'drink' && L.mode === 'sweet') { const sw = sweetOf(L); return { kind: 'drink', name: `手搖飲 ${sw.name}`, grams: sw.g, ownCup: L.ownCup }; }
+  const note = kind.id === 'other' ? String(L.note2 || '').trim() : '';
+  return { kind: kind.id, name: note || kind.name, grams: L.grams, ownCup: kind.id === 'drink' && L.ownCup };
 }
+const GRAM_HINT = {
+  drink: '連鎖手搖店的杯身或菜單會標糖量。',
+  packaged: '看背面營養標示：每份的糖 × 份數。',
+  dessert: '有包裝就看營養標示；沒有的話大概估一下就好。',
+  other: '有標示就照標示填；沒有的話大概估一下就好。',
+};
 function preview(L) { try { return C.normaliseEntry(entryOf(L)); } catch { return null; } }
 function sugarLine(L) {
   const e = preview(L);
   if (!e) return '<span class="muted">輸入糖量（克）</span>';
   const n = cubesOf(e.sugar);
-  return `<span>${Math.round(e.sugar)} 克 ＝</span><span class="cubes">${Array.from({ length: Math.min(n, 12) }, () => '<span class="cube"></span>').join('')}${n > 12 ? '…' : ''}</span><span>${n} 顆方糖</span>`;
+  return `<span>${Math.round(e.sugar)} 克 ＝</span><span class="cubes">${Array.from({ length: Math.min(n, 9) }, () => '<span class="cube"></span>').join('')}${n > 9 ? '…' : ''}</span><span>${n} 顆方糖</span>`;
 }
 function logBubble(L) {
   if (L.tip) {
     const t = L.tip, ok = t.apply || t.acceptLabel;
-    return { text: esc(t.text), acts: `${ok ? `<button class="green btn" data-act="tipyes">${esc(t.acceptLabel || '好，這次換')}</button>` : ''}<button class="pb btn" data-act="tipno">${ok ? '不用了' : '知道了'}</button>` };
+    const why = t.reason ? `為什麼？${esc(t.reason.why)}（<a href="${esc(t.reason.source.url)}" target="_blank" rel="noopener noreferrer">${esc(t.reason.source.publisher)}</a>）` : '';
+    return { text: esc(t.text), src: why, acts: `${ok ? `<button class="green btn" data-act="tipyes">${esc(t.acceptLabel || '好，這次換')}</button>` : ''}<button class="pb btn" data-act="tipno">${ok ? '不用了' : '知道了'}</button>` };
   }
   if (L.note) return { text: esc(L.note) };
   const e = preview(L);
-  if (!e) return { text: '喝了什麼？選甜度或輸入糖量就好。' };
+  if (!e) return { text: L.kind === 'drink' ? '喝了什麼？選甜度或輸入糖量就好。' : '輸入糖量就好，標示上的「糖」那一欄。' };
   const left = Math.round(S.remaining - (L.day === S.today ? e.sugar : 0));
   return { text: L.day === S.today ? (left >= 0 ? `${Math.round(e.sugar)} 克，記下來後今天還剩 ${left} 克。` : `${Math.round(e.sugar)} 克，會超過今天的額度 ${-left} 克。`) : `補記${dayLabel(L.day)}的紀錄，${Math.round(e.sugar)} 克。` };
 }
+// Every category's form is drawn in the same grid cell and only the active one is visible,
+// so the area is always as tall as the tallest one and switching never moves the buttons below.
+const LOG_VARIANTS = [['drink', 'sweet'], ['drink', 'grams'], ['packaged', 'grams'], ['dessert', 'grams'], ['other', 'grams']];
+function logVariant(L, kind, mode) {
+  const seg = (id, n) => `<button type="button" class="seg" aria-pressed="${mode === id}" data-act="lf" data-k="mode" data-v="${id}">${n}</button>`;
+  return `${kind === 'drink' ? `<div class="pb segs" style="padding:4px">${seg('sweet', '選甜度')}${seg('grams', '輸入克數')}</div>` : ''}
+    ${kind === 'other' ? `<label class="field">是什麼？<input data-lf="note2" maxlength="30" value="${esc(L.note2 || '')}" placeholder="例如：蜂蜜水、早餐店奶茶" autocomplete="off"></label>` : ''}
+    ${mode === 'sweet'
+      ? `<div class="chips">${C.SWEET_LEVELS.map(z => chip(z.name, L.sweet === z.id, `data-act="lf" data-k="sweet" data-v="${z.id}"`)).join('')}</div>
+         <p class="small muted" style="margin:0">以一杯大杯（約 700 ml）估計；知道確切糖量可以改用「輸入克數」。</p>`
+      : `<div class="row2"><button type="button" class="pb btn" data-act="gstep" data-v="-5" aria-label="減 5 克" style="width:52px;padding:0;font-size:24px">−</button>
+          <input data-lf="grams" type="number" inputmode="decimal" min="0" max="200" step="0.1" value="${esc(L.grams)}" placeholder="克" aria-label="糖量（克）" style="flex:1;min-width:0;text-align:center;font-size:24px;font-weight:900;border:3px solid #2B2340;border-radius:12px;min-height:52px">
+          <button type="button" class="pb btn" data-act="gstep" data-v="5" aria-label="加 5 克" style="width:52px;padding:0;font-size:24px">＋</button></div>
+         <p class="small muted" style="margin:0">${GRAM_HINT[kind]}</p>`}
+    ${kind === 'drink' ? `<div class="chips">${chip('自備杯 ♻', L.ownCup, 'data-act="lf" data-k="ownCup" data-v="1"')}</div>` : ''}`;
+}
+function logBody(L) {
+  const active = L.kind === 'drink' ? L.mode : 'grams';
+  return LOG_VARIANTS.map(([k, m]) => k === L.kind && m === active
+    ? `<div class="logvar on">${logVariant(L, k, m)}</div>`
+    : `<div class="logvar" inert aria-hidden="true">${logVariant(L, k, m)}</div>`).join('');
+}
 function log() {
   const L = ui.log ||= freshLog();
-  const recent = (S.history || []).slice(0, 6);
-  const seg = (id, n) => `<button type="button" class="seg" aria-pressed="${L.mode === id}" data-act="lf" data-k="mode" data-v="${id}">${n}</button>`;
   return `<div class="screen ${S.theme ? 'theme-' + S.theme : ''}"><div class="scroll" style="padding:0">
     ${desk() ? '' : `<div class="log-top"><div class="wall"></div>
       <a href="#/" class="pb btn" aria-label="回房間" style="position:absolute;left:18px;top:24px;width:44px;padding:0;z-index:5">◀</a>
@@ -107,24 +133,15 @@ function log() {
       <div id="bubblewrap">${bubbleHTML(logBubble(L), 'left')}</div>
     </div>`}
     <div class="pb sheet stack">
-      <div class="row2" style="justify-content:space-between"><h2 style="font-size:22px">記錄這一杯</h2><span class="small">今天剩 ${Math.round(S.remaining)}g</span></div>
+      <div class="row2" style="justify-content:space-between"><h2 style="font-size:22px">記錄一筆</h2><span class="small">今天剩 ${Math.round(S.remaining)}g</span></div>
       <div class="row2" style="flex-wrap:wrap">${chip('今天', L.day === S.today, `data-act="lf" data-k="day" data-v="${S.today}"`)}
         <label class="chip" aria-pressed="${L.day !== S.today}" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer">📅 補記
           <input type="date" data-lf="day" min="${C.addDays(S.today, -BACKFILL_DAYS)}" max="${S.today}" value="${L.day}" aria-label="選擇要補記的日期" style="border:0;background:transparent;font:inherit;color:inherit;width:9.5em"></label>
         ${L.day !== S.today ? `<span class="small" style="color:#C23A32">正在補記 ${dayLabel(L.day)}</span>` : ''}</div>
-      <label class="field">喝了／吃了什麼？（選填）<input data-lf="name" list="sugar-suggest" maxlength="30" value="${esc(L.name)}" placeholder="例如：龜記 紅柚翡翠" autocomplete="off"></label>
-      <datalist id="sugar-suggest">${(S.history || []).map(x => `<option value="${esc(x.name)}">${Math.round(x.sugar)} 克</option>`).join('')}</datalist>
-      ${recent.length ? `<div class="chips">${recent.map((h, i) => chip(`${esc(h.name)} ${Math.round(h.sugar)}g`, false, `data-act="pick" data-i="${i}"`)).join('')}</div>` : ''}
-      <div class="pb segs" style="padding:4px">${seg('sweet', '選甜度')}${seg('grams', '輸入克數')}</div>
-      ${L.mode === 'sweet'
-        ? `<div class="chips">${C.SWEET_LEVELS.map(z => chip(z.name, L.sweet === z.id, `data-act="lf" data-k="sweet" data-v="${z.id}"`)).join('')}</div>
-           <p class="small muted" style="margin:0">以一杯大杯（約 700 ml）估計；知道確切糖量可以改用「輸入克數」。</p>`
-        : `<div class="row2"><button type="button" class="pb btn" data-act="gstep" data-v="-5" aria-label="減 5 克" style="width:52px;padding:0;font-size:24px">−</button>
-            <input data-lf="grams" type="number" inputmode="decimal" min="0" max="200" step="0.1" value="${esc(L.grams)}" placeholder="克" aria-label="糖量（克）" style="flex:1;min-width:0;text-align:center;font-size:24px;font-weight:900;border:3px solid #2B2340;border-radius:12px;min-height:52px">
-            <button type="button" class="pb btn" data-act="gstep" data-v="5" aria-label="加 5 克" style="width:52px;padding:0;font-size:24px">＋</button></div>
-           <p class="small muted" style="margin:0">連鎖手搖店的杯身或菜單會標糖量，包裝飲料看背面營養標示。</p>`}
+      <div style="font-size:16px">喝了／吃了什麼？</div>
+      <div class="pb segs" style="padding:4px">${C.KINDS.map(k => `<button type="button" class="seg" aria-pressed="${L.kind === k.id}" data-act="lf" data-k="kind" data-v="${k.id}">${k.name}</button>`).join('')}</div>
+      <div class="logvars" id="logbody">${logBody(L)}</div>
       <div class="sugar-line" id="sugarline">${sugarLine(L)}</div>
-      <div class="chips">${chip('自備杯 ♻', L.ownCup, 'data-act="lf" data-k="ownCup" data-v="1"')}</div>
       <button class="gold btn" style="min-height:56px;font-size:22px" data-act="logsave">記錄 ▶</button>
       <button class="pb btn" data-act="lognone" style="font-size:15px">${dayLabel(L.day)}沒喝含糖的</button>
     </div>
@@ -287,17 +304,29 @@ async function friends() {
 }
 
 // ================= report =================
+function fillReview(tries = 0) {
+  api('/api/review').then(r => {
+    const show = () => {
+      const el = document.getElementById('review');
+      if (!el) return tries++ < 20 && setTimeout(show, 100);
+      el.querySelector('p').outerHTML = `<p style="margin:6px 0 0;line-height:1.6">${esc(r.text)}</p><span class="src small muted">${srcLinks(r.sources)}</span>`;
+    };
+    show();
+  }).catch(() => document.getElementById('review')?.remove());
+}
 async function report() {
   const R = await api('/api/report');
+  fillReview();
   const max = Math.max(R.goal * 1.4, ...R.thisWeek.map(d => d.total || 0), ...R.lastWeek.map(d => d.total || 0));
   const hpx = v => Math.round((v / max) * 120);
   const bars = R.thisWeek.map((d, i) => `<div class="col">${R.lastWeek[i].total != null ? `<div class="last" style="height:${hpx(R.lastWeek[i].total)}px"></div>` : ''}${d.total != null ? `<div class="this ${d.total > R.goal ? 'over' : ''}" style="height:${Math.max(3, hpx(d.total))}px"></div>` : ''}</div>`).join('');
-  const sum = R.split.drink + R.split.packaged + R.split.dessert;
+  const sum = R.split.drink + R.split.packaged + R.split.dessert + (R.split.other || 0);
   return `<div class="screen"><div class="wall"></div><div class="scroll">
     ${topbar('本週報告')}
     <section class="pb panel"><div class="row2" style="justify-content:space-between;font-size:14px"><span>每日糖量（克）</span><span><span style="color:#3D7BF0">■</span> 本週　<span class="muted">□</span> 上週　<span style="color:#F0564A">- -</span> 額度</span></div>
       <div class="bars" role="img" aria-label="本週每日糖量：${R.thisWeek.map(d => d.name + (d.total ?? '未記錄')).join('，')}"><div class="goal" style="bottom:${hpx(R.goal)}px"></div>${bars}</div>
       <div class="labels7">${C.WEEKDAYS.map(n => `<span>${n}</span>`).join('')}</div></section>
+    <section class="wb panel review" id="review" aria-live="polite"><div class="review-h">${petSprite(S.pet.id, 40)}<b>本週回顧</b></div><p class="small muted" style="margin:6px 0 0">讓我看看這週的紀錄…</p></section>
     <section class="pb panel stack" style="font-size:15px">
       <div class="row2" style="justify-content:space-between"><span>達標天數</span><span>${R.metDays} 天</span></div>
       <div class="row2" style="justify-content:space-between"><span>本週總糖量</span><span>${sum} 克</span></div>
@@ -364,19 +393,19 @@ const actions = {
     if (k === 'ownCup') L.ownCup = !L.ownCup;
     else L[k] = v;
     if (k === 'mode' && v === 'grams' && L.grams === '') L.grams = sweetOf(L).g; // start from the chosen sweetness
+    if (k === 'kind') { L.mode = v === 'drink' ? 'sweet' : 'grams'; L.grams = ''; }
     L.tip = null; L.note = null;
-    render();
-  },
-  pick(el) {
-    const h = S.history[Number(el.dataset.i)], L = ui.log;
-    Object.assign(L, { name: h.name, grams: h.sugar, mode: 'grams', tip: null, note: null });
-    render();
+    const body = document.getElementById('logbody');
+    if (!body || k === 'day') return render();
+    body.innerHTML = logBody(L);
+    document.querySelectorAll('.seg[data-k="kind"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === L.kind)));
+    updateLogDynamic(); requestTip();
   },
   gstep(el) {
     const L = ui.log;
     L.grams = Math.max(0, Math.min(200, Math.round((Number(L.grams) || 0) + Number(el.dataset.v))));
     L.tip = null; L.note = null;
-    const inp = document.querySelector('input[data-lf=grams]'); if (inp) inp.value = L.grams;
+    const inp = document.querySelector('.logvar.on input[data-lf=grams]'); if (inp) inp.value = L.grams;
     updateLogDynamic(); requestTip();
   },
   tipyes() {
@@ -451,13 +480,6 @@ const forms = {
 function onInput(e) {
   const k = e.target.dataset.lf;
   if (k === 'day' && ui.log) { if (e.target.value) { ui.log.day = e.target.value; ui.log.tip = null; render(); } return; }
-  if (k === 'name' && ui.log) {
-    // Picking a suggestion fills in its grams and type.
-    const hit = (S.history || []).find(x => x.name === e.target.value);
-    ui.log.name = e.target.value; ui.log.tip = null; ui.log.note = null;
-    if (hit) { Object.assign(ui.log, { grams: hit.sugar, mode: 'grams' }); return render().then(requestTip); }
-    updateLogDynamic(); requestTip(); return;
-  }
   if (k && ui.log) { ui.log[k] = e.target.value; ui.log.tip = null; ui.log.note = null; updateLogDynamic(); requestTip(); }
   if (e.target.dataset.ob) { ui.ob[e.target.dataset.ob] = Number(e.target.value); const g = document.getElementById('goalpreview'); if (g) g.innerHTML = goalPreview(ui.ob); }
   if (e.target.dataset.set) { ui.set[e.target.dataset.set] = e.target.value; const g = document.getElementById('setpreview'); if (g) g.innerHTML = goalPreview(ui.set); }

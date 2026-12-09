@@ -4,8 +4,8 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { AppError, createStore } from './store.mjs';
-import { createAdvisor } from './ai/advice.mjs';
-import { knowledge } from './ai/knowledge.mjs';
+import { createAI } from './ai/advice.mjs';
+import { knowledge, reasonFor } from './ai/knowledge.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -28,7 +28,7 @@ export function createApp({ now = Date.now, dbPath = process.env.SQLITE_PATH || 
   const store = createStore({ filename: dbPath, now, themeOverride });
   // Behind a hosting proxy (Render, Fly, Cloud Run) the client IP comes from X-Forwarded-For.
   const clientIp = req => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
-  const advise = createAdvisor({ apiKey, model: model || undefined });
+  const ai = createAI({ apiKey, model: model || undefined });
   const limits = new Map();
   const timer = setInterval(() => { for (const [k, v] of limits) if (now() - v.started > 15 * 60000) limits.delete(k); }, 60000).unref();
   function limit(key, max) {
@@ -41,7 +41,7 @@ export function createApp({ now = Date.now, dbPath = process.env.SQLITE_PATH || 
     '/api/onboarding': (u, d) => store.onboard(u.id, d),
     '/api/logs': (u, d) => store.addLog(u.id, d),
     '/api/logs/delete': (u, d) => store.deleteLog(u.id, d),
-    '/api/logs/preview': (u, d) => store.previewTip(u.id, d),
+    '/api/logs/preview': (u, d) => { const r = store.previewTip(u.id, d); return r.tip ? { ...r, tip: { ...r.tip, reason: reasonFor(r.tip.id) } } : r; },
     '/api/tips/snooze': (u, d) => store.snoozeTip(u.id, d),
     '/api/pet/pet': u => store.petPet(u.id),
     '/api/pet/switch': (u, d) => store.switchPet(u.id, d),
@@ -65,7 +65,7 @@ export function createApp({ now = Date.now, dbPath = process.env.SQLITE_PATH || 
         if (req.headers['sec-fetch-site'] === 'cross-site') throw new AppError(403, 'ORIGIN', '請從 Sugarless 頁面操作。');
         const p = url.pathname;
         if (req.method === 'GET') {
-          if (p === '/api/health') return send(res, 200, { ok: true, ai: Boolean(apiKey?.trim()) });
+          if (p === '/api/health') return send(res, 200, { ok: true, ai: Boolean(apiKey?.trim()), retrieval: ai.retriever.mode });
           if (p === '/api/knowledge') return send(res, 200, { sources: knowledge });
           if (p === '/api/session') return send(res, 200, { user: store.currentUser(req) });
           const user = store.requireUser(req);
@@ -73,7 +73,8 @@ export function createApp({ now = Date.now, dbPath = process.env.SQLITE_PATH || 
           if (p === '/api/race') return send(res, 200, store.race(user.id, url.searchParams.get('mode') === 'friends' ? 'friends' : 'self'));
           if (p === '/api/friends') return send(res, 200, store.friends(user.id));
           if (p === '/api/report') return send(res, 200, store.report(user.id));
-          if (p === '/api/advice') { limit('advice:' + user.id, 20); return send(res, 200, await advise(store.adviceFacts(user.id))); }
+          if (p === '/api/advice') { limit('advice:' + user.id, 20); return send(res, 200, await ai.advise(store.adviceFacts(user.id))); }
+          if (p === '/api/review') { limit('review:' + user.id, 20); return send(res, 200, await ai.review(store.reviewFacts(user.id))); }
           throw new AppError(404, 'NOT_FOUND', '找不到這個操作。');
         }
         if (req.method !== 'POST') throw new AppError(405, 'METHOD', '不支援這個方法。');
@@ -87,6 +88,12 @@ export function createApp({ now = Date.now, dbPath = process.env.SQLITE_PATH || 
           return send(res, p.endsWith('register') ? 201 : 200, { user: r.user });
         }
         if (p === '/api/auth/logout') { store.logout(req); res.setHeader('Set-Cookie', store.cookie(req)); return send(res, 200, { ok: true }); }
+        if (p === '/api/ask') {
+          const user = store.requireUser(req);
+          limit('ask:' + user.id, 30);
+          if (typeof data.question !== 'string' || !data.question.trim()) throw new AppError(400, 'BAD_REQUEST', '想問什麼呢？');
+          return send(res, 200, await ai.ask(data.question));
+        }
         const handler = POST[p];
         if (!handler) throw new AppError(404, 'NOT_FOUND', '找不到這個操作。');
         return send(res, 200, handler(store.requireUser(req), data));

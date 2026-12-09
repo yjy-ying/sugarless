@@ -13,6 +13,7 @@
     "demo": "node scripts/seed-demo.mjs && node src/server.mjs",
     "demo:reset": "node scripts/seed-demo.mjs --reset && node src/server.mjs",
     "test": "node --test test/*.test.mjs",
-    "public": "node scripts/seed-demo.mjs && node scripts/start-fixed-url.mjs"
+    "public": "node scripts/seed-demo.mjs && node scripts/start-fixed-url.mjs",
+    "eval:rag": "node scripts/eval-rag.mjs"
   }
 }
