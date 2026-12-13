@@ -43,6 +43,8 @@ export function createApp({ now = Date.now, dbPath = process.env.SQLITE_PATH || 
     '/api/logs/delete': (u, d) => store.deleteLog(u.id, d),
     '/api/logs/preview': (u, d) => { const r = store.previewTip(u.id, d); return r.tip ? { ...r, tip: { ...r.tip, reason: reasonFor(r.tip.id) } } : r; },
     '/api/tips/snooze': (u, d) => store.snoozeTip(u.id, d),
+    '/api/weekly-cup/accept': u => store.acceptWeeklyCup(u.id),
+    '/api/weekly-cup/skip': u => store.skipWeeklyCup(u.id),
     '/api/pet/pet': u => store.petPet(u.id),
     '/api/pet/switch': (u, d) => store.switchPet(u.id, d),
     '/api/pet/unlock': (u, d) => store.unlockPet(u.id, d),

@@ -191,6 +191,19 @@ h1, h2, h3 { font-weight: 900; margin: 0; }
 .bars .this.over { background: var(--red); }
 .bars .goal { position: absolute; left: 0; right: 0; border-top: 3px dashed var(--red); z-index: 1; }
 .labels7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; font-size: 13px; margin-top: 6px; }
+.weekly-hero { padding: 22px 18px; }
+.weekly-hero > p { line-height: 1.7; margin: 12px 0; }
+.weekly-badge { display: inline-flex; padding: 5px 11px; border: 2px solid var(--ink); border-radius: 999px; background: #FFF1C9; font-size: 13px; }
+.weekly-drink { margin-top: 12px; font-size: 28px; }
+.weekly-savings { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 10px; border: 2px dashed #D6C49F; border-radius: 14px; text-align: center; line-height: 1.7; }
+.weekly-savings > span:not(.weekly-arrow) { flex: 1; font-size: 13px; }
+.weekly-savings b { font-size: 16px; }
+.weekly-arrow { color: var(--red); font-size: 22px; }
+.weekly-estimate { margin-top: 12px; padding: 12px; border-radius: 12px; background: #FFF1C9; text-align: center; line-height: 1.6; }
+.weekly-estimate b { color: #C23A32; }
+.weekly-actions { display: grid; gap: 10px; margin-top: 16px; }
+.weekly-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12px 4px; text-align: center; line-height: 1.7; }
+.weekly-empty b { font-size: 20px; }
 
 /* 夥伴與房間 */
 .petcard { display: flex; gap: 14px; align-items: center; padding: 14px; margin-top: 20px; }

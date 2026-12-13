@@ -77,3 +77,45 @@ test('pets unlock with coins or a 7-day best streak', async () => {
   assert.throws(() => store.unlockPet(a.id, { pet: 'lulu' }), /連續 7 天/);
   assert.throws(() => store.switchPet(a.id, { pet: 'bobo' }), /還沒解鎖/);
 });
+
+test('weekly cup recommends a frequent drink, estimates one small change, and tracks the next choice', async () => {
+  const { store, a } = await setup();
+  for (let i = 0; i < 3; i++) store.addLog(a.id, { entry: { kind: 'drink', drink: 'pearlmilk', size: 'L', sweet: 'full' } });
+
+  const recommendation = store.state(a.id).weeklyCup;
+  assert.deepEqual(
+    [recommendation.name, recommendation.occurrences, recommendation.from.sweet, recommendation.to.sweet, recommendation.saved],
+    ['珍珠奶茶', 3, '全糖', '少糖', 15],
+  );
+  assert.equal(store.acceptWeeklyCup(a.id).weeklyCup.status, 'accepted');
+  assert.equal(store.state(a.id).weeklyCup.status, 'accepted');
+
+  const changed = store.addLog(a.id, { entry: { kind: 'drink', drink: 'pearlmilk', size: 'L', sweet: 'less' } });
+  assert.equal(changed.state.weeklyCup.status, 'achieved');
+  store.deleteLog(a.id, { id: changed.id });
+  assert.equal(store.state(a.id).weeklyCup.status, 'accepted');
+
+  const unchanged = store.addLog(a.id, { entry: { kind: 'drink', drink: 'pearlmilk', size: 'L', sweet: 'full' } });
+  assert.equal(unchanged.state.weeklyCup.status, 'not_changed');
+});
+
+test('fixed-base drinks recommend a smaller size; decline remains optional', async () => {
+  const { store, a, b } = await setup();
+  for (let i = 0; i < 2; i++) store.addLog(a.id, { entry: { kind: 'drink', drink: 'wintermelon', size: 'L' } });
+
+  const recommendation = store.state(a.id).weeklyCup;
+  assert.deepEqual([recommendation.name, recommendation.change, recommendation.saved], ['冬瓜茶', '改成中杯', 13]);
+  assert.equal(store.acceptWeeklyCup(a.id).weeklyCup.status, 'accepted');
+  assert.equal(store.addLog(a.id, { entry: { kind: 'drink', drink: 'wintermelon', size: 'M' } }).state.weeklyCup.status, 'achieved');
+
+  for (let i = 0; i < 2; i++) store.addLog(b.id, { entry: { kind: 'drink', drink: 'wintermelon', size: 'L' } });
+  assert.equal(store.skipWeeklyCup(b.id).weeklyCup.status, 'skipped');
+  assert.throws(() => store.acceptWeeklyCup(b.id), /已經選好了/);
+});
+
+test('a large no-sugar milk tea can still have an achievable size change', async () => {
+  const { store, a } = await setup();
+  for (let i = 0; i < 2; i++) store.addLog(a.id, { entry: { kind: 'drink', drink: 'milktea', size: 'L', sweet: 'none' } });
+  const recommendation = store.state(a.id).weeklyCup;
+  assert.deepEqual([recommendation.from.size, recommendation.to.size, recommendation.change, recommendation.saved], ['大杯', '中杯', '改成中杯', 1]);
+});

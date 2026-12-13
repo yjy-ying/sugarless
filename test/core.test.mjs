@@ -11,6 +11,7 @@ test('the sugar day starts at 04:00 Taiwan time', () => {
 test('toppings add sugar on top of sweetness; fixed drinks ignore sweetness', () => {
   assert.equal(drinkSugar({ drink: 'black', size: 'M', sweet: 'none' }), 0);
   assert.equal(drinkSugar({ drink: 'black', size: 'M', sweet: 'half' }), 18);
+  assert.equal(drinkSugar({ drink: 'black', size: 'M', sweet: 'two' }), 7.2);
   assert.equal(drinkSugar({ drink: 'black', size: 'M', sweet: 'none', toppings: ['pearl'] }), 12);
   assert.equal(normaliseEntry({ kind: 'drink', drink: 'wintermelon', size: 'L', sweet: 'none' }).sugar, 45);
   // pearls are already part of the brown-sugar drink

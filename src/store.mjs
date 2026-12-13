@@ -41,6 +41,10 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
     CREATE TABLE IF NOT EXISTS pets(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, pet TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(user_id, pet));
     CREATE TABLE IF NOT EXISTS friends(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, friend_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL, PRIMARY KEY(user_id, friend_id));
     CREATE TABLE IF NOT EXISTS tip_snooze(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, tip TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(user_id, tip));
+    CREATE TABLE IF NOT EXISTS weekly_cup(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, week_start TEXT NOT NULL, drink TEXT NOT NULL,
+      size TEXT NOT NULL, sweet TEXT NOT NULL, ice TEXT NOT NULL, toppings TEXT NOT NULL, from_sugar REAL NOT NULL, target_size TEXT NOT NULL,
+      target_sweet TEXT NOT NULL, target_sugar REAL NOT NULL, occurrences INTEGER NOT NULL, status TEXT NOT NULL, accepted_at INTEGER,
+      tracked_log_id TEXT, PRIMARY KEY(user_id, week_start));
     CREATE TABLE IF NOT EXISTS pet_days(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(user_id, day));`);
 
   try { db.exec('ALTER TABLE profiles ADD COLUMN body TEXT'); } catch { /* already there */ }
@@ -131,6 +135,101 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
   const totalsFor = (uid, from, to) => dayTotals(logsBetween(uid, from, to));
   const today = () => dayKey(now());
   const toLog = r => ({ id: r.id, day: r.day, at: r.at, kind: r.kind, name: r.name, label: r.label, detail: JSON.parse(r.detail), sugar: r.sugar, ownCup: Boolean(r.own_cup), price: r.price });
+  const weeklyCupView = row => {
+    const fixed = Boolean(DRINKS.find(d => d.id === row.drink)?.fixed);
+    const from = { size: SIZES.find(s => s.id === row.size)?.name || row.size, sweet: fixed ? '固定糖' : SWEETS.find(s => s.id === row.sweet)?.name || row.sweet };
+    const to = { size: SIZES.find(s => s.id === row.target_size)?.name || row.target_size, sweet: fixed ? '固定糖' : SWEETS.find(s => s.id === row.target_sweet)?.name || row.target_sweet };
+    return {
+      name: DRINKS.find(d => d.id === row.drink)?.name || row.drink,
+      occurrences: row.occurrences, from, to,
+      change: row.size !== row.target_size ? `改成${to.size}` : `改成${to.sweet}`,
+      fromSugar: Math.round(row.from_sugar), targetSugar: Math.round(row.target_sugar),
+      saved: Math.round(row.from_sugar - row.target_sugar), status: row.status,
+    };
+  };
+
+  function weeklyCandidate(uid) {
+    const t = today(), logs = logsBetween(uid, addDays(t, -6), t)
+      .filter(l => l.kind === 'drink')
+      .map(toLog)
+      .filter(l => !l.detail.quick && l.detail.drink && l.detail.exact == null);
+    const drinks = new Map();
+    for (const log of logs) {
+      const list = drinks.get(log.detail.drink) || [];
+      list.push(log);
+      drinks.set(log.detail.drink, list);
+    }
+    const candidates = [];
+    for (const [drink, entries] of drinks) {
+      if (entries.length < 2) continue;
+      const variants = new Map();
+      for (const entry of entries) {
+        const key = JSON.stringify({
+          size: entry.detail.size, sweet: entry.detail.sweet, ice: entry.detail.ice,
+          toppings: [...(entry.detail.toppings || [])].sort(), portion: entry.detail.portion,
+        });
+        const variant = variants.get(key) || { detail: entry.detail, count: 0, latest: 0 };
+        variant.count++;
+        variant.latest = Math.max(variant.latest, entry.at);
+        variants.set(key, variant);
+      }
+      const source = [...variants.values()].sort((a, b) => b.count - a.count || b.latest - a.latest)[0];
+      const details = source.detail;
+      let target = null;
+      if (DRINKS.find(d => d.id === drink)?.fixed) {
+        const sizeIndex = SIZES.findIndex(s => s.id === details.size);
+        if (sizeIndex > 0) target = { ...details, size: SIZES[sizeIndex - 1].id };
+      } else {
+        const sweetIndex = SWEETS.findIndex(s => s.id === details.sweet);
+        if (sweetIndex >= 0 && sweetIndex < SWEETS.length - 1) target = { ...details, sweet: SWEETS[sweetIndex + 1].id };
+        else {
+          const sizeIndex = SIZES.findIndex(s => s.id === details.size);
+          if (sizeIndex > 0) target = { ...details, size: SIZES[sizeIndex - 1].id };
+        }
+      }
+      if (!target) continue;
+      const from = normaliseEntry({ kind: 'drink', ...details });
+      const to = normaliseEntry({ kind: 'drink', ...target });
+      if (from.sugar <= to.sugar) continue;
+      candidates.push({
+        drink, detail: details, target, fromSugar: from.sugar, targetSugar: to.sugar,
+        occurrences: entries.length, variantCount: source.count,
+      });
+    }
+    return candidates.sort((a, b) => b.occurrences - a.occurrences || b.variantCount - a.variantCount || (b.fromSugar - b.targetSugar) - (a.fromSugar - a.targetSugar))[0] || null;
+  }
+
+  function weeklyCup(uid) {
+    const t = today(), ws = weekStart(t);
+    const active = one("SELECT * FROM weekly_cup WHERE user_id=? AND status='accepted' ORDER BY accepted_at LIMIT 1", uid);
+    if (active) return weeklyCupView(active);
+    const saved = one('SELECT * FROM weekly_cup WHERE user_id=? AND week_start=?', uid, ws);
+    if (saved) return weeklyCupView(saved);
+    const candidate = weeklyCandidate(uid);
+    if (!candidate) return null;
+    return {
+      ...weeklyCupView({
+        drink: candidate.drink, size: candidate.detail.size, sweet: candidate.detail.sweet,
+        target_size: candidate.target.size, target_sweet: candidate.target.sweet,
+        from_sugar: candidate.fromSugar, target_sugar: candidate.targetSugar,
+        occurrences: candidate.occurrences, status: 'pending',
+      }),
+    };
+  }
+
+  function respondWeeklyCup(uid, status) {
+    const ws = weekStart(today());
+    if (one("SELECT 1 FROM weekly_cup WHERE user_id=? AND status='accepted'", uid)) bad('先完成上次選的一杯，再來挑下一個目標吧。');
+    if (one('SELECT 1 FROM weekly_cup WHERE user_id=? AND week_start=?', uid, ws)) bad('這週的一杯已經選好了。');
+    const candidate = weeklyCandidate(uid);
+    if (!candidate) bad('目前還沒有足夠的飲料紀錄，先記下常喝的飲料吧。');
+    run(`INSERT INTO weekly_cup(user_id,week_start,drink,size,sweet,ice,toppings,from_sugar,target_size,target_sweet,target_sugar,occurrences,status,accepted_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    uid, ws, candidate.drink, candidate.detail.size, candidate.detail.sweet, candidate.detail.ice,
+    JSON.stringify(candidate.detail.toppings || []), candidate.fromSugar, candidate.target.size, candidate.target.sweet,
+    candidate.targetSugar, candidate.occurrences, status, status === 'accepted' ? now() : null);
+    return state(uid);
+  }
 
   // Rewards are settled lazily whenever the player opens the app; refs make every award happen at most once.
   function settle(uid) {
@@ -234,6 +333,7 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
       body: bodyInfo(p),
       streak: streakEnding(totals, metGoal(totals, t, p.goal) ? t : addDays(t, -1), p.goal), bestStreak: p.best_streak,
       lead: Math.round(thisWeek[idx].cumulative - lastWeek[idx].cumulative),
+      weeklyCup: weeklyCup(uid),
       cards: frequentCards(uid, null),
       history: all("SELECT kind, name, sugar FROM logs WHERE user_id=? AND kind!='none' ORDER BY at DESC LIMIT 300", uid).filter((r, i, a) => a.findIndex(x => x.name === r.name) === i).slice(0, 40),
       ob: { handshake: ob.handshake, packaged: ob.packaged, dessert: ob.dessert, cupPrice: ob.cupPrice },
@@ -280,6 +380,13 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
         const amount = COINS.ownCup * (p.active_pet === 'lulu' ? 2 : 1);
         if (award(uid, 'cup:' + id, amount, p.active_pet === 'lulu' ? '自備杯（綠綠加倍）' : '自備杯')) gained.push(amount);
       }
+      if (e.kind === 'drink' && e.detail.drink) {
+        const accepted = one("SELECT * FROM weekly_cup WHERE user_id=? AND status='accepted' AND drink=? ORDER BY accepted_at LIMIT 1", uid, e.detail.drink);
+        if (accepted && day >= dayKey(accepted.accepted_at)) {
+          const outcome = e.sugar <= accepted.target_sugar ? 'achieved' : 'not_changed';
+          run('UPDATE weekly_cup SET status=?,tracked_log_id=? WHERE user_id=? AND week_start=?', outcome, id, uid, accepted.week_start);
+        }
+      }
     });
     return { id, entry: e, state: state(uid) };
   }
@@ -287,7 +394,11 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
     const row = one('SELECT day FROM logs WHERE id=? AND user_id=?', String(data.id || ''), uid);
     if (!row) throw new AppError(404, 'NOT_FOUND', '找不到這筆紀錄。');
     if (row.day < addDays(today(), -BACKFILL_DAYS)) bad(`只能修改最近 ${BACKFILL_DAYS} 天的紀錄。`);
-    tx(() => { run('DELETE FROM logs WHERE id=?', data.id); run('DELETE FROM coins WHERE user_id=? AND ref=?', uid, 'cup:' + data.id); });
+    tx(() => {
+      run("UPDATE weekly_cup SET status='accepted',tracked_log_id=NULL WHERE user_id=? AND tracked_log_id=?", uid, data.id);
+      run('DELETE FROM logs WHERE id=?', data.id);
+      run('DELETE FROM coins WHERE user_id=? AND ref=?', uid, 'cup:' + data.id);
+    });
     return state(uid);
   }
   function snoozeTip(uid, data) {
@@ -462,6 +573,8 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
       history: logsBetween(uid, addDays(t, -2), t).map(toLog).reverse(),
     };
   }
+  function acceptWeeklyCup(uid) { return respondWeeklyCup(uid, 'accepted'); }
+  function skipWeeklyCup(uid) { return respondWeeklyCup(uid, 'skipped'); }
   // Numbers for the weekly review on the report page (this week so far vs all of last week).
   function reviewFacts(uid) {
     const p = profileRow(uid), t = today(), ws = weekStart(t);
@@ -486,7 +599,7 @@ export function createStore({ filename, now = Date.now, themeOverride = null }) 
 
   return {
     register, login, logout, cookie, currentUser, requireUser, state, onboard, addLog, deleteLog, snoozeTip, previewTip,
-    petPet, switchPet, unlockPet, buy, place, move, settings, race, friends, addFriend, removeFriend, report, reviewFacts, adviceFacts,
+    petPet, switchPet, unlockPet, buy, place, move, settings, race, friends, addFriend, removeFriend, report, acceptWeeklyCup, skipWeeklyCup, reviewFacts, adviceFacts,
     db, close: () => db.close(),
   };
 }

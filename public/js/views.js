@@ -68,12 +68,15 @@ function onboarding(r) {
 
 // ================= log: a category + sugar, either as grams or (手搖飲 only) a sweetness level =================
 function freshLog() {
-  return { kind: 'drink', mode: 'sweet', sweet: 'half', grams: '', ownCup: false, day: S.today, tip: null, skip: new Set(), reqId: 0, note: null };
+  return { kind: 'drink', mode: 'sweet', drink: '', size: 'L', sweet: 'half', grams: '', ownCup: false, day: S.today, tip: null, skip: new Set(), reqId: 0, note: null };
 }
 const sweetOf = L => C.SWEET_LEVELS.find(z => z.id === L.sweet);
 function entryOf(L) {
   const kind = C.KINDS.find(k => k.id === L.kind) || C.KINDS[0];
-  if (kind.id === 'drink' && L.mode === 'sweet') { const sw = sweetOf(L); return { kind: 'drink', name: `手搖飲 ${sw.name}`, grams: sw.g, ownCup: L.ownCup }; }
+  if (kind.id === 'drink' && L.mode === 'sweet') {
+    const drink = C.DRINKS.find(d => d.id === L.drink);
+    return { kind: 'drink', drink: L.drink, size: L.size, sweet: L.sweet, toppings: drink?.toppings || [], ownCup: L.ownCup };
+  }
   const note = kind.id === 'other' ? String(L.note2 || '').trim() : '';
   return { kind: kind.id, name: note || kind.name, grams: L.grams, ownCup: kind.id === 'drink' && L.ownCup };
 }
@@ -98,7 +101,7 @@ function logBubble(L) {
   }
   if (L.note) return { text: esc(L.note) };
   const e = preview(L);
-  if (!e) return { text: L.kind === 'drink' ? '喝了什麼？選甜度或輸入糖量就好。' : '輸入糖量就好，標示上的「糖」那一欄。' };
+  if (!e) return { text: L.kind === 'drink' ? (L.mode === 'sweet' ? '先選一杯飲料，再選杯型和甜度。' : '輸入糖量就好，標示上的「糖」那一欄。') : '輸入糖量就好，標示上的「糖」那一欄。' };
   const left = Math.round(S.remaining - (L.day === S.today ? e.sugar : 0));
   return { text: L.day === S.today ? (left >= 0 ? `${Math.round(e.sugar)} 克，記下來後今天還剩 ${left} 克。` : `${Math.round(e.sugar)} 克，會超過今天的額度 ${-left} 克。`) : `補記${dayLabel(L.day)}的紀錄，${Math.round(e.sugar)} 克。` };
 }
@@ -107,11 +110,16 @@ function logBubble(L) {
 const LOG_VARIANTS = [['drink', 'sweet'], ['drink', 'grams'], ['packaged', 'grams'], ['dessert', 'grams'], ['other', 'grams']];
 function logVariant(L, kind, mode) {
   const seg = (id, n) => `<button type="button" class="seg" aria-pressed="${mode === id}" data-act="lf" data-k="mode" data-v="${id}">${n}</button>`;
+  const drink = C.DRINKS.find(d => d.id === L.drink);
   return `${kind === 'drink' ? `<div class="pb segs" style="padding:4px">${seg('sweet', '選甜度')}${seg('grams', '輸入克數')}</div>` : ''}
+    ${kind === 'drink' && mode === 'sweet' ? `<label class="field">飲料<select data-lf="drink"><option value="">選擇常喝的手搖飲</option>${C.DRINKS.map(d => `<option value="${d.id}" ${L.drink === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>
+        <label class="field">杯型<select data-lf="size">${C.SIZES.map(s => `<option value="${s.id}" ${L.size === s.id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>` : ''}
     ${kind === 'other' ? `<label class="field">是什麼？<input data-lf="note2" maxlength="30" value="${esc(L.note2 || '')}" placeholder="例如：蜂蜜水、早餐店奶茶" autocomplete="off"></label>` : ''}
     ${mode === 'sweet'
-      ? `<div class="chips">${C.SWEET_LEVELS.map(z => chip(z.name, L.sweet === z.id, `data-act="lf" data-k="sweet" data-v="${z.id}"`)).join('')}</div>
-         <p class="small muted" style="margin:0">以一杯大杯（約 700 ml）估計；知道確切糖量可以改用「輸入克數」。</p>`
+      ? `${kind === 'drink' && drink?.fixed
+          ? `<p class="small muted" style="margin:0">這杯的糖在基底裡，甜度調整不會改變糖量；可改杯型來少一點。</p>`
+          : `<div class="chips">${C.SWEET_LEVELS.map(z => chip(z.name, L.sweet === z.id, `data-act="lf" data-k="sweet" data-v="${z.id}"`)).join('')}</div>`}
+         <p class="small muted" style="margin:0">糖量依杯型、甜度和配料估算；知道店家標示可以改用「輸入克數」。</p>`
       : `<div class="row2"><button type="button" class="pb btn" data-act="gstep" data-v="-5" aria-label="減 5 克" style="width:52px;padding:0;font-size:24px">−</button>
           <input data-lf="grams" type="number" inputmode="decimal" min="0" max="200" step="0.1" value="${esc(L.grams)}" placeholder="克" aria-label="糖量（克）" style="flex:1;min-width:0;text-align:center;font-size:24px;font-weight:900;border:3px solid #2B2340;border-radius:12px;min-height:52px">
           <button type="button" class="pb btn" data-act="gstep" data-v="5" aria-label="加 5 克" style="width:52px;padding:0;font-size:24px">＋</button></div>
@@ -303,6 +311,39 @@ async function friends() {
   </div></div>`;
 }
 
+// ================= weekly decision =================
+async function weekly() {
+  const c = S.weeklyCup;
+  const contents = !c
+    ? `<div class="weekly-empty"><b>先記下常喝的飲料</b><span>有了最近 7 天至少 2 次的手搖飲紀錄，我就能幫你找出一個不用戒、下次就做得到的小改變。</span><a class="gold btn" href="#/log">記錄一杯 ▶</a></div>`
+    : c.status === 'pending'
+      ? `<div class="weekly-badge">你的第一個改善目標</div>
+         <h2 class="weekly-drink">${esc(c.name)}</h2>
+         <p>你最近 7 天喝了 <b>${c.occurrences} 次</b>，是常喝的選擇之一。<br><b>不用戒掉它</b>，下次只要${esc(c.change)}。</p>
+         <div class="weekly-savings"><span>${esc(c.from.size)}・${esc(c.from.sweet)}<br><b>約 ${c.fromSugar} 克</b></span><span class="weekly-arrow">→</span><span>${esc(c.to.size)}・${esc(c.to.sweet)}<br><b>約 ${c.targetSugar} 克</b></span></div>
+         <div class="weekly-estimate">每杯預估少 <b>${c.saved} 克糖</b>。實際糖量依店家標示為準。</div>
+         <div class="weekly-actions"><button class="green btn" data-act="weeklyaccept">好，下次試試</button><button class="pb btn" data-act="weeklyskip">這次先不用</button></div>
+         <p class="small muted" style="text-align:center;margin:0">不想改也沒關係，照你喜歡的喝。</p>`
+      : c.status === 'accepted'
+        ? `<div class="weekly-badge">已選好，等你下次點單</div><h2 class="weekly-drink">${esc(c.name)}</h2>
+           <p>下次點${esc(c.name)}時，${esc(c.change)}就好。<br>改變一次就很棒，不用要求自己每次都做到。</p>
+           <div class="weekly-estimate">原本每杯約 ${c.fromSugar} 克，目標約 ${c.targetSugar} 克，預估少 <b>${c.saved} 克</b>。</div>`
+        : c.status === 'achieved'
+          ? `<div class="weekly-badge">你做到了一次！</div><h2 class="weekly-drink">${esc(c.name)}</h2>
+             <p>你下次點這杯時${esc(c.change)}了。這就是一次真實的小改變，值得為自己開心！</p>
+             <div class="weekly-estimate">這次選擇約 ${c.targetSugar} 克，比原本少約 <b>${c.saved} 克糖</b>。</div>`
+          : c.status === 'not_changed'
+            ? `<div class="weekly-badge">這次照喜歡的方式喝，也沒關係</div><h2 class="weekly-drink">${esc(c.name)}</h2>
+               <p>你下次還是選了原本的方式，完全沒關係。不用戒掉或責怪自己，有機會再試就好。</p>`
+            : `<div class="weekly-badge">這次先不用，沒關係</div><h2 class="weekly-drink">${esc(c.name)}</h2>
+               <p>已幫你記下這次先不調整。照你喜歡的方式喝，之後有機會再試就好。</p>`;
+  return `<div class="screen"><div class="wall"></div><div class="scroll">
+    ${topbar('本週最容易少糖的一杯')}
+    <section class="wb panel weekly-hero">${contents}</section>
+    <a href="#/report" class="pb btn" style="width:100%;margin-top:18px">看本週紀錄與趨勢</a>
+  </div></div>`;
+}
+
 // ================= report =================
 function fillReview(tries = 0) {
   api('/api/review').then(r => {
@@ -423,7 +464,7 @@ const actions = {
   async logsave() {
     const L = ui.log;
     const e = preview(L);
-    if (!e) { toast('請選甜度或輸入糖量（克）'); return; }
+    if (!e) { toast(L.kind === 'drink' && L.mode === 'sweet' ? '請選擇一杯飲料' : '請選甜度或輸入糖量（克）'); return; }
     const r = await api('/api/logs', { entry: entryOf(L), day: L.day });
     setState(r.state);
     ui.log = null; ui.keepBubble = true;
@@ -457,6 +498,8 @@ const actions = {
   async copycode(el) { try { await navigator.clipboard.writeText(el.dataset.code); toast('已複製好友碼'); } catch { toast('請長按好友碼複製'); } },
   async unfriend(el) { if (!confirm(`要移除好友「${el.dataset.name}」嗎？`)) return; await api('/api/friends/remove', { id: el.dataset.id }); render(); },
   async dellog(el) { if (!confirm('要刪除這筆紀錄嗎？')) return; setState(await api('/api/logs/delete', { id: el.dataset.id })); render(); },
+  async weeklyaccept() { setState(await api('/api/weekly-cup/accept', {})); toast('記下來了！等你下次點這杯時，我們再一起看看。'); render(); },
+  async weeklyskip() { setState(await api('/api/weekly-cup/skip', {})); render(); },
   async logout() { await api('/api/auth/logout', {}); location.hash = '#/'; location.reload(); },
 };
 const forms = {
@@ -484,6 +527,12 @@ function onInput(e) {
   if (e.target.dataset.ob) { ui.ob[e.target.dataset.ob] = Number(e.target.value); const g = document.getElementById('goalpreview'); if (g) g.innerHTML = goalPreview(ui.ob); }
   if (e.target.dataset.set) { ui.set[e.target.dataset.set] = e.target.value; const g = document.getElementById('setpreview'); if (g) g.innerHTML = goalPreview(ui.set); }
 }
-function onChange(e) { if (e.target.dataset.set) onInput(e); }
+function onChange(e) {
+  if (e.target.dataset.lf === 'drink' && ui.log) {
+    const body = document.getElementById('logbody');
+    if (body) { body.innerHTML = logBody(ui.log); updateLogDynamic(); requestTip(); }
+  }
+  if (e.target.dataset.set || e.target.dataset.lf === 'day') onInput(e);
+}
 
-export const views = { logBubble, auth, onboarding, survey: onboarding, log, race, shop, decor: shop, pets: r => shop('shop/pets'), friends, report, settings, afterLog, actions, forms, onInput, onChange };
+export const views = { logBubble, auth, onboarding, survey: onboarding, log, race, shop, decor: shop, pets: r => shop('shop/pets'), friends, weekly, report, settings, afterLog, actions, forms, onInput, onChange };

@@ -148,7 +148,7 @@ function dock(L) {
     ${item('#/shop', sprite('coin', { w: 30, h: 30 }), '商店')}
     <a href="#/log" class="gold btn plus" aria-label="記錄一杯">＋</a>
     ${item('#/friends', `<span style="display:flex;gap:2px">${petSprite('bobo', 24)}${petSprite('lulu', 24)}</span>`, '好友')}
-    ${item('#/report', sprite('chart', { w: 36, h: 27 }), '報告')}
+    ${item('#/weekly', sprite('chart', { w: 36, h: 27 }), '本週一杯')}
   </nav>`;
 }
 function roomScene() {
@@ -156,7 +156,15 @@ function roomScene() {
   let b;
   if (guest) b = { text: S ? '先回答幾個問題，我就能算出適合你的每日糖額度！' : '歡迎來到 Sugarless！<br>登入後，我們一起把糖慢慢減下來～' };
   else if (desk() && r === 'log' && ui.log) b = views.logBubble(ui.log);
-  else b = ui.bubble || { text: esc(S.pet.line) };
+  else b = ui.bubble || (S.weeklyCup?.status === 'pending'
+    ? { text: `這週最容易少糖的一杯是<b>${esc(S.weeklyCup.name)}</b>！下次只要${esc(S.weeklyCup.change)}就好。`, acts: '<a href="#/weekly" class="gold btn">看看這一杯</a>' }
+    : S.weeklyCup?.status === 'accepted'
+      ? { text: `記得你選的目標嗎？下次點<b>${esc(S.weeklyCup.name)}</b>時，${esc(S.weeklyCup.change)}就好。`, acts: '<a href="#/weekly" class="gold btn">看看進度</a>' }
+      : S.weeklyCup?.status === 'achieved'
+        ? { text: `你上次點<b>${esc(S.weeklyCup.name)}</b>時真的做了小改變！這就是進步，做得好。`, acts: '<a href="#/weekly" class="gold btn">看看成果</a>' }
+        : S.weeklyCup?.status === 'not_changed'
+          ? { text: `上次照原本的方式喝也沒關係，不用責怪自己。下次有機會再試就好。`, acts: '<a href="#/weekly" class="gold btn">看看本週一杯</a>' }
+      : { text: esc(S.pet.line) });
   const core = roomCore(L);
   const editing = ui.edit && !guest;
   const extras = guest ? '' : editing

@@ -6,6 +6,7 @@ export const SWEETS = [
   { id: 'less', name: '少糖', ratio: 0.7 },
   { id: 'half', name: '半糖', ratio: 0.5 },
   { id: 'light', name: '微糖', ratio: 0.3 },
+  { id: 'two', name: '二分糖', ratio: 0.2 },
   { id: 'one', name: '一分糖', ratio: 0.1 },
   { id: 'none', name: '無糖', ratio: 0 },
 ];
