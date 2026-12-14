@@ -20,6 +20,7 @@ const people = [
   { username: 'mei', displayName: '小美', body: { height: 160, weight: 52, activity: 'moderate', level: 'max' }, honmei: { drink: 'freshmilk', size: 'M', sweet: 'light', toppings: [] }, pattern: 'good' },
   { username: 'zhe', displayName: '阿哲', body: { height: 178, weight: 72, activity: 'moderate', level: 'max' }, honmei: null, pattern: 'mixed' },
   { username: 'ming', displayName: '志明', body: { height: 170, weight: 60, activity: 'light', level: 'ideal' }, honmei: { drink: 'black', size: 'L', sweet: 'less', toppings: [] }, pattern: 'mixed' },
+  { username: 'weeklytest', displayName: '每週杯測試', body: { height: 175, weight: 66.7, activity: 'light', level: 'max' }, honmei: null, pattern: 'weekly' },
 ];
 const menus = {
   improving: [
@@ -31,17 +32,27 @@ const menus = {
   ],
   good: [[{ kind: 'drink', drink: 'freshmilk', size: 'M', sweet: 'light', toppings: [], ownCup: true }], [{ kind: 'none' }], [{ kind: 'drink', drink: 'oolong', size: 'L', sweet: 'none', toppings: [] }, { kind: 'dessert', dessert: 'douhua', portion: 'half' }]],
   mixed: [[{ kind: 'drink', drink: 'yakult', size: 'L', sweet: 'half', toppings: ['coconut'] }], [{ kind: 'drink', drink: 'wintermelon', size: 'L', toppings: [] }, { kind: 'dessert', dessert: 'donut' }], [{ kind: 'drink', drink: 'black', size: 'M', sweet: 'light', toppings: [] }]],
+  weekly: [
+    [{ kind: 'drink', drink: 'pearlmilk', size: 'L', sweet: 'full', toppings: ['pearl'] }],
+    [{ kind: 'drink', drink: 'black', size: 'M', sweet: 'half', toppings: [] }],
+    [{ kind: 'drink', drink: 'pearlmilk', size: 'L', sweet: 'full', toppings: ['pearl'] }],
+    [{ kind: 'packaged', name: '超商瓶裝奶茶', perServing: 15, servings: 2 }],
+    [{ kind: 'drink', drink: 'pearlmilk', size: 'L', sweet: 'full', toppings: ['pearl'] }],
+    [{ kind: 'dessert', dessert: 'cake' }],
+    [{ kind: 'drink', drink: 'pearlmilk', size: 'L', sweet: 'full', toppings: ['pearl'] }],
+  ],
 };
 
 const ids = {};
 for (const p of people) {
   let row = db.prepare('SELECT id FROM users WHERE username=?').get(p.username);
+  const isNew = !row;
   if (!row) { await store.register({ username: p.username, password: PASSWORD, displayName: p.displayName }); row = db.prepare('SELECT id FROM users WHERE username=?').get(p.username); }
   ids[p.username] = row.id;
   db.prepare('UPDATE users SET created_at=? WHERE id=?').run(Date.now() - 20 * 86400000, row.id);
   if (!db.prepare('SELECT onboarding FROM profiles WHERE user_id=?').get(row.id).onboarding)
     store.onboard(row.id, { handshake: 3, packaged: 2, dessert: 2, honmei: p.honmei, cupPrice: 60, body: p.body });
-  if (db.prepare('SELECT COUNT(*) n FROM logs WHERE user_id=?').get(row.id).n) continue;
+  if (db.prepare('SELECT COUNT(*) n FROM logs WHERE user_id=?').get(row.id).n || (p.pattern === 'weekly' && !isNew)) continue;
   const insert = db.prepare('INSERT INTO logs(id,user_id,day,at,kind,name,label,detail,sugar,own_cup,price) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
   for (let back = 13; back >= 1; back--) {
     const day = addDays(today, -back);

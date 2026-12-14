@@ -300,7 +300,7 @@ export function tipFor(entry, ctx) {
     tips.push({ id: 'servings', text: `包裝上寫的是「每一份」的糖。這包有 ${entry.detail.servings} 份，整包喝完是 ${Math.round(entry.sugar)} 克喔。`, apply: null });
   if (isHonmei) {
     const info = tips.find(t => t.id === 'over_budget');
-    return info ? { ...info, id: 'honmei_over', text: `本命飲料照你喜歡的喝！只是喝完會超過今天的額度 ${Math.round(-after)} 克，晚點的甜食就先放著吧。`, apply: null } : null;
+    return info ? { ...info, id: 'honmei_over', text: `本命飲料是你常選的飲料。喝完會超過今天的額度 ${Math.round(-after)} 克，晚點的甜食就先放著吧。`, apply: null } : null;
   }
   return tips.find(t => !declined.has(t.id)) || null;
 }

@@ -322,8 +322,7 @@ async function weekly() {
          <p>你最近 7 天喝了 <b>${c.occurrences} 次</b>，是常喝的選擇之一。<br><b>不用戒掉它</b>，下次只要${esc(c.change)}。</p>
          <div class="weekly-savings"><span>${esc(c.from.size)}・${esc(c.from.sweet)}<br><b>約 ${c.fromSugar} 克</b></span><span class="weekly-arrow">→</span><span>${esc(c.to.size)}・${esc(c.to.sweet)}<br><b>約 ${c.targetSugar} 克</b></span></div>
          <div class="weekly-estimate">每杯預估少 <b>${c.saved} 克糖</b>。實際糖量依店家標示為準。</div>
-         <div class="weekly-actions"><button class="green btn" data-act="weeklyaccept">好，下次試試</button><button class="pb btn" data-act="weeklyskip">這次先不用</button></div>
-         <p class="small muted" style="text-align:center;margin:0">不想改也沒關係，照你喜歡的喝。</p>`
+         <div class="weekly-actions"><button class="green btn" data-act="weeklyaccept">好，下次試試</button><button class="pb btn" data-act="weeklyskip">這次先不用</button></div>`
       : c.status === 'accepted'
         ? `<div class="weekly-badge">已選好，等你下次點單</div><h2 class="weekly-drink">${esc(c.name)}</h2>
            <p>下次點${esc(c.name)}時，${esc(c.change)}就好。<br>改變一次就很棒，不用要求自己每次都做到。</p>
@@ -333,10 +332,10 @@ async function weekly() {
              <p>你下次點這杯時${esc(c.change)}了。這就是一次真實的小改變，值得為自己開心！</p>
              <div class="weekly-estimate">這次選擇約 ${c.targetSugar} 克，比原本少約 <b>${c.saved} 克糖</b>。</div>`
           : c.status === 'not_changed'
-            ? `<div class="weekly-badge">這次照喜歡的方式喝，也沒關係</div><h2 class="weekly-drink">${esc(c.name)}</h2>
-               <p>你下次還是選了原本的方式，完全沒關係。不用戒掉或責怪自己，有機會再試就好。</p>`
-            : `<div class="weekly-badge">這次先不用，沒關係</div><h2 class="weekly-drink">${esc(c.name)}</h2>
-               <p>已幫你記下這次先不調整。照你喜歡的方式喝，之後有機會再試就好。</p>`;
+            ? `<div class="weekly-badge">本次未作調整</div><h2 class="weekly-drink">${esc(c.name)}</h2>
+               <p>這次紀錄與原本的選擇相同。之後可以再查看新的建議。</p>`
+            : `<div class="weekly-badge">已略過本週建議</div><h2 class="weekly-drink">${esc(c.name)}</h2>
+               <p>已記下這次的選擇。下週可以再查看新的建議。</p>`;
   return `<div class="screen"><div class="wall"></div><div class="scroll">
     ${topbar('本週最容易少糖的一杯')}
     <section class="wb panel weekly-hero">${contents}</section>
@@ -458,7 +457,7 @@ const actions = {
   async tipno() {
     const L = ui.log, t = L.tip;
     L.skip.add(t.id); L.tip = null;
-    if (t.apply || t.acceptLabel) { L.note = '沒問題，照你喜歡的喝！這個建議兩週內不會再提。'; api('/api/tips/snooze', { tip: t.id }).catch(() => {}); }
+    if (t.apply || t.acceptLabel) { L.note = '已略過這個建議，兩週內不會再提。'; api('/api/tips/snooze', { tip: t.id }).catch(() => {}); }
     updateLogDynamic();
   },
   async logsave() {

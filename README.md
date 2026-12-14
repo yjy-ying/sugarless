@@ -10,7 +10,7 @@
 npm run demo
 ```
 
-打開 http://127.0.0.1:3100 ，用 `demo` / `sugarless123` 登入。示範帳號已經有兩週紀錄和三位好友（`mei`、`zhe`、`ming`，密碼相同）。想從空白資料開始：`npm run demo:reset`。只想啟動伺服器：`npm start`（或雙擊 `start.cmd`）。
+打開 http://127.0.0.1:3100 ，用 `demo` / `sugarless123` 登入。示範帳號已經有兩週紀錄和三位好友（`mei`、`zhe`、`ming`，密碼相同）；`weeklytest` / `sugarless123` 有專門測試「本週一杯」的紀錄。想從空白資料開始：`npm run demo:reset`。只想啟動伺服器：`npm start`（或雙擊 `start.cmd`）。
 
 測試：`npm test`
 

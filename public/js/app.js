@@ -163,7 +163,7 @@ function roomScene() {
       : S.weeklyCup?.status === 'achieved'
         ? { text: `你上次點<b>${esc(S.weeklyCup.name)}</b>時真的做了小改變！這就是進步，做得好。`, acts: '<a href="#/weekly" class="gold btn">看看成果</a>' }
         : S.weeklyCup?.status === 'not_changed'
-          ? { text: `上次照原本的方式喝也沒關係，不用責怪自己。下次有機會再試就好。`, acts: '<a href="#/weekly" class="gold btn">看看本週一杯</a>' }
+          ? { text: `上次的選擇沒有調整。之後可以再查看新的建議。`, acts: '<a href="#/weekly" class="gold btn">看看本週一杯</a>' }
       : { text: esc(S.pet.line) });
   const core = roomCore(L);
   const editing = ui.edit && !guest;
